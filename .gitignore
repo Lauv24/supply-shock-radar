@@ -1,0 +1,5 @@
+host.txt
+__pycache__/
+*.zip
+*.csv
+.env
