@@ -1,6 +1,7 @@
 # Databricks notebook source
 # Settings and small helpers shared by every notebook.
 
+import re
 import time
 from datetime import datetime, timezone
 
@@ -61,3 +62,32 @@ def log(step, source, batch_id, rows, started, note=""):
     line = f"{step:7} {source:10} {int(rows):>12,} rows {time.time() - started:7.1f} s  {note}"
     print(line)
     return line
+
+
+def load_new_files(folder, place, target, batch_id):
+    """Add every new CSV file in the folder to the target table. Auto Loader skips files it has already seen.
+
+    A file with a new column stops the step once: the column is noted, and the job starts the step again (see make_job.py).
+    """
+    raw = (
+        spark.readStream.format("cloudFiles")
+        .option("cloudFiles.format", "csv")
+        .option("cloudFiles.schemaLocation", f"{place}/schema")
+        .option("cloudFiles.schemaEvolutionMode", "addNewColumns")
+        .option("header", True)
+        .load(folder)
+    )
+    tidy = raw.select(
+        "*",
+        F.col("_metadata.file_name").alias("_file"),
+        F.regexp_extract("_metadata.file_name", r"_V(\d{6})", 1).alias("_release"),
+        F.lit(batch_id).alias("_batch_id"),
+        F.current_timestamp().alias("_loaded_at"),
+    )
+    (
+        tidy.writeStream.option("checkpointLocation", f"{place}/checkpoint")
+        .option("mergeSchema", True)
+        .trigger(availableNow=True)
+        .toTable(target)
+        .awaitTermination()
+    )

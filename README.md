@@ -15,10 +15,24 @@ Example, 2024 data: if China stops selling penicillin ingredients (HS 294110), I
 | Silver | `03_silver` | Sets types, puts broken rows aside with the reason, then syncs year by year with `MERGE`: update, add, remove |
 | Gold | `04_gold` | Seller power, buyer risk and price tables |
 | Checks | `05_checks` | Seven checks. The job stops if the numbers do not add up |
+| Governance | `10_governance` | Writes the meaning of every table and column, sets labels and access. The job stops if a rule is broken |
 | Tests | `06_backtest`, `07_who_runs_short` | Do the scores really work? |
 | Radar | `08_radar` | Pick a country and a product, see who is hit and who can help |
 
-`make_job.py` joins the first five steps into one Databricks job. The sources are described in one place (`notebooks/common.py`), so a new source is a new entry there.
+`make_job.py` joins the first six steps into one Databricks job. The sources are described in one place (`notebooks/common.py`), so a new source is a new entry there.
+
+## Data governance
+
+Kept in Unity Catalog, and checked on every run by `10_governance`:
+
+* **Meaning:** all 16 tables and 138 columns have a written description. [DATA_DICTIONARY.md](DATA_DICTIONARY.md) is made from the catalog itself.
+* **Labels:** each table is tagged with its layer, data source, licence and whether it holds personal data (none does).
+* **Access:** nobody but the owner can write. Readers can be given the gold tables only: `python go.py 10_governance readers=<group>`.
+* **Lineage:** Unity Catalog records which table feeds which, from bronze to gold.
+
+Tested by breaking it: an extra table with no description, open to all users, made the step fail and name the table, the column and the access.
+
+**New columns.** `python test_new_column.py` loads a file, then one with an extra column. The load stops once, the job starts it again, the column is added, and no row is lost or loaded twice.
 
 ## Does it work?
 
